@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "475396785358",
+    "project_id": "my-diary-3ea38",
+    "storage_bucket": "my-diary-3ea38.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:475396785358:android:d45253cce049cfd82dfc9f",
+        "android_client_info": {
+          "package_name": "com.example.diary_journal"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB4nQzDN3hX_nQfAlpbrOgNALaY0TcfkUQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
