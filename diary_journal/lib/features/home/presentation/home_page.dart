@@ -9,6 +9,7 @@ import '../../../core/services/auth_service.dart';
 import '../../../core/services/diary_repository.dart';
 import '../../editor/presentation/editor_page.dart';
 import 'entry_details_sheet.dart';
+import 'upcoming_events_page.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -222,66 +223,102 @@ class _HomePageState extends State<HomePage> {
                 Expanded(
                   flex: 4,
                   child: Center(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 20),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          // Today's Entry ബട്ടൺ
-                          SizedBox(
-                            width: 220,
-                            height: 48,
-                            child: OutlinedButton.icon(
-                              onPressed: () => openEditor(date: DateTime.now()),
-                              icon: const Icon(Icons.today),
-                              label: const Text(
-                                "Today's Entry",
-                                style: TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.bold,
+                    child: SingleChildScrollView(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 20),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            // Today's Entry ബട്ടൺ
+                            SizedBox(
+                              width: 220,
+                              height: 48,
+                              child: OutlinedButton.icon(
+                                onPressed: () => openEditor(date: DateTime.now()),
+                                icon: const Icon(Icons.today),
+                                label: const Text(
+                                  "Today's Entry",
+                                  style: TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.bold,
+                                  ),
                                 ),
-                              ),
-                              style: OutlinedButton.styleFrom(
-                                side: const BorderSide(
-                                  width: 2,
-                                  color: Color(0xFF315EFB),
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
+                                style: OutlinedButton.styleFrom(
+                                  side: const BorderSide(
+                                    width: 2,
+                                    color: Color(0xFF315EFB),
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                          const SizedBox(height: 12),
+                            const SizedBox(height: 12),
 
-                          // Reminder ബട്ടൺ (യൂസർക്ക് ഏത് സമയവും തിരഞ്ഞെടുക്കാം)
-                          SizedBox(
-                            width: 220,
-                            height: 48,
-                            child: OutlinedButton.icon(
-                              onPressed: _setDailyReminder,
-                              icon: const Icon(Icons.alarm),
-                              label: Text(
-                                _dailyReminderTime != null
-                                    ? _dailyReminderTime!.format(context)
-                                    : 'Set Reminder',
-                                style: const TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.bold,
+                            // Reminder ബട്ടൺ (യൂസർക്ക് ഏത് സമയവും തിരഞ്ഞെടുക്കാം)
+                            SizedBox(
+                              width: 220,
+                              height: 48,
+                              child: OutlinedButton.icon(
+                                onPressed: _setDailyReminder,
+                                icon: const Icon(Icons.alarm),
+                                label: Text(
+                                  _dailyReminderTime != null
+                                      ? _dailyReminderTime!.format(context)
+                                      : 'Set Reminder',
+                                  style: const TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.bold,
+                                  ),
                                 ),
-                              ),
-                              style: OutlinedButton.styleFrom(
-                                side: const BorderSide(
-                                  width: 2,
-                                  color: Color(0xFF315EFB),
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
+                                style: OutlinedButton.styleFrom(
+                                  side: const BorderSide(
+                                    width: 2,
+                                    color: Color(0xFF315EFB),
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                        ],
+                            const SizedBox(height: 12),
+
+                            // പുതിയ Upcoming Events ബട്ടൺ
+                            SizedBox(
+                              width: 220,
+                              height: 48,
+                              child: OutlinedButton.icon(
+                                onPressed: () {
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) => const UpcomingEventsPage(),
+                                    ),
+                                  );
+                                },
+                                icon: const Icon(Icons.event_available),
+                                label: const Text(
+                                  'Upcoming Events',
+                                  style: TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                                style: OutlinedButton.styleFrom(
+                                  side: const BorderSide(
+                                    width: 2,
+                                    color: Color(0xFF315EFB),
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
