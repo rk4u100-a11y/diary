@@ -62,4 +62,47 @@ class DiaryEntry {
       'photoUrls': photoUrls,
     };
   }
+
+  /// ഗൂഗിൾ ഡ്രൈവിൽ നിന്ന് വരുന്ന JSON/Map ഡാറ്റയെ DiaryEntry ഒബ്‌ജക്റ്റാക്കി മാറ്റുന്നു
+  factory DiaryEntry.fromMap(Map<String, dynamic> map) {
+    return DiaryEntry(
+      id: map['id'] as String? ?? '',
+      date: map['date'] != null
+          ? DateTime.tryParse(map['date'] as String) ?? DateTime.now()
+          : DateTime.now(),
+      entryTime: map['entryTime'] != null
+          ? DateTime.tryParse(map['entryTime'] as String) ?? DateTime.now()
+          : DateTime.now(),
+      description: map['description'] as String? ?? '',
+      createdAt: map['createdAt'] != null
+          ? DateTime.tryParse(map['createdAt'] as String) ?? DateTime.now()
+          : DateTime.now(),
+      locationLabel: map['locationLabel'] as String?,
+      latitude: (map['latitude'] as num?)?.toDouble(),
+      longitude: (map['longitude'] as num?)?.toDouble(),
+      reminderAt: map['reminderAt'] != null
+          ? DateTime.tryParse(map['reminderAt'] as String)
+          : null,
+      photoUrls: (map['photoUrls'] as List<dynamic>?)
+              ?.map((e) => e.toString())
+              .toList() ??
+          [],
+    );
+  }
+
+  /// ഡ്രൈവിലേക്ക് സേവ് ചെയ്യുമ്പോൾ JSON ആക്കി മാറ്റാൻ
+  Map<String, dynamic> toMap() {
+    return {
+      'id': id,
+      'date': date.toIso8601String(),
+      'entryTime': entryTime.toIso8601String(),
+      'description': description,
+      'createdAt': createdAt.toIso8601String(),
+      'locationLabel': locationLabel,
+      'latitude': latitude,
+      'longitude': longitude,
+      'reminderAt': reminderAt?.toIso8601String(),
+      'photoUrls': photoUrls,
+    };
+  }
 }

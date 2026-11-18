@@ -8,9 +8,6 @@ import 'package:uuid/uuid.dart';
 import '../../../core/models/diary_entry.dart';
 import '../../../core/services/diary_repository.dart';
 import '../../../core/services/location_service.dart';
-import '../../../core/services/notification_service.dart';
-import '../../../core/services/photo_service.dart';
-import '../../../core/services/speech_service.dart';
 
 class EditorPage extends StatefulWidget {
   const EditorPage({
@@ -27,14 +24,9 @@ class EditorPage extends StatefulWidget {
 }
 
 class _EditorPageState extends State<EditorPage> {
-  final TextEditingController descriptionController =
-      TextEditingController();
-
-  final TextEditingController manualLocationController =
-      TextEditingController();
-
-  final SpeechService speechService = SpeechService();
-
+  final TextEditingController descriptionController = TextEditingController();
+  final TextEditingController manualLocationController = TextEditingController();
+  final ImagePicker _picker = ImagePicker();
   final List<XFile> newPhotos = [];
 
   late DateTime selectedDate;
@@ -42,43 +34,30 @@ class _EditorPageState extends State<EditorPage> {
   late List<String> savedPhotoUrls;
 
   CapturedLocation? capturedLocation;
-  DateTime? reminderTime;
-
-  bool geoTagEnabled = true;
-  bool loadingLocation = true;
+  bool geoTagEnabled = false;
+  bool loadingLocation = false;
   bool saving = false;
 
   @override
   void initState() {
     super.initState();
-
     final entry = widget.existing;
 
     selectedDate = entry?.date ?? widget.initialDate;
-
-    selectedTime = TimeOfDay.fromDateTime(
-      entry?.entryTime ?? DateTime.now(),
-    );
-
+    selectedTime = TimeOfDay.fromDateTime(entry?.entryTime ?? DateTime.now());
     descriptionController.text = entry?.description ?? '';
-    reminderTime = entry?.reminderAt;
     savedPhotoUrls = [...(entry?.photoUrls ?? [])];
 
     if (entry?.latitude != null && entry?.longitude != null) {
+      geoTagEnabled = true;
       capturedLocation = CapturedLocation(
         latitude: entry!.latitude!,
         longitude: entry.longitude!,
         label: entry.locationLabel ?? 'Saved location',
       );
-
       manualLocationController.text = entry.locationLabel ?? '';
-      loadingLocation = false;
     } else if (entry?.locationLabel != null) {
-      geoTagEnabled = false;
       manualLocationController.text = entry!.locationLabel!;
-      loadingLocation = false;
-    } else {
-      captureLocation();
     }
   }
 
@@ -90,14 +69,9 @@ class _EditorPageState extends State<EditorPage> {
   }
 
   Future<void> captureLocation() async {
-    if (!geoTagEnabled) {
-      return;
-    }
-
+    if (!geoTagEnabled) return;
     setState(() => loadingLocation = true);
-
     final location = await LocationService.capture();
-
     if (mounted) {
       setState(() {
         capturedLocation = location;
@@ -113,10 +87,7 @@ class _EditorPageState extends State<EditorPage> {
       firstDate: DateTime(2020),
       lastDate: DateTime(2100),
     );
-
-    if (date != null) {
-      setState(() => selectedDate = date);
-    }
+    if (date != null) setState(() => selectedDate = date);
   }
 
   Future<void> selectEntryTime() async {
@@ -124,100 +95,33 @@ class _EditorPageState extends State<EditorPage> {
       context: context,
       initialTime: selectedTime,
     );
-
-    if (time != null) {
-      setState(() => selectedTime = time);
-    }
+    if (time != null) setState(() => selectedTime = time);
   }
 
-  Future<void> selectReminder() async {
-    final initialTime = TimeOfDay.fromDateTime(
-      reminderTime ?? DateTime.now().add(const Duration(hours: 1)),
+  Future<void> selectPhotoFromGallery() async {
+    final photo = await _picker.pickImage(
+      source: ImageSource.gallery,
+      imageQuality: 75,
+      maxWidth: 1600,
     );
-
-    final time = await showTimePicker(
-      context: context,
-      initialTime: initialTime,
-    );
-
-    if (time == null) {
-      return;
-    }
-
-    var reminder = DateTime(
-      selectedDate.year,
-      selectedDate.month,
-      selectedDate.day,
-      time.hour,
-      time.minute,
-    );
-
-    if (reminder.isBefore(DateTime.now())) {
-      reminder = DateTime.now().add(
-        const Duration(minutes: 1),
-      );
-    }
-
-    setState(() => reminderTime = reminder);
+    if (photo != null && mounted) setState(() => newPhotos.add(photo));
   }
 
-  Future<void> selectPhoto() async {
-    final photo = await PhotoService.instance.selectPhoto();
-
-    if (photo != null && mounted) {
-      setState(() => newPhotos.add(photo));
-    }
-  }
-
-  Future<void> toggleVoiceTyping() async {
-    if (speechService.isListening) {
-      await speechService.stop();
-
-      if (mounted) {
-        setState(() {});
-      }
-
-      return;
-    }
-
-    final oldText = descriptionController.text;
-
-    final started = await speechService.start((words) {
-      final newText = oldText.isEmpty ? words : '$oldText $words';
-
-      descriptionController.value = TextEditingValue(
-        text: newText,
-        selection: TextSelection.collapsed(
-          offset: newText.length,
-        ),
-      );
-
-      if (mounted) {
-        setState(() {});
-      }
-    });
-
-    if (!started && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Voice typing is unavailable. Allow microphone permission.',
-          ),
-        ),
-      );
-    }
-
-    if (mounted) {
-      setState(() {});
-    }
+  // ബാക്ക് ക്യാമറ നിർബന്ധമാക്കി ഫോട്ടോ എടുക്കുന്നു
+  Future<void> capturePhotoFromCamera() async {
+    final photo = await _picker.pickImage(
+      source: ImageSource.camera,
+      preferredCameraDevice: CameraDevice.rear,
+      imageQuality: 75,
+      maxWidth: 1600,
+    );
+    if (photo != null && mounted) setState(() => newPhotos.add(photo));
   }
 
   Future<void> saveEntry() async {
     if (descriptionController.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Write something before saving.'),
-        ),
+        const SnackBar(content: Text('Write something before saving.')),
       );
       return;
     }
@@ -226,18 +130,7 @@ class _EditorPageState extends State<EditorPage> {
 
     try {
       final entryId = widget.existing?.id ?? const Uuid().v4();
-
-      final uploadedPhotoUrls = await Future.wait(
-        newPhotos.map(
-          (photo) {
-            return PhotoService.instance.uploadPhoto(
-              file: photo,
-              entryId: entryId,
-            );
-          },
-        ),
-      );
-
+      final localPhotoPaths = newPhotos.map((p) => p.path).toList();
       final entryTime = DateTime(
         selectedDate.year,
         selectedDate.month,
@@ -257,45 +150,22 @@ class _EditorPageState extends State<EditorPage> {
             : (manualLocationController.text.trim().isEmpty
                 ? null
                 : manualLocationController.text.trim()),
-        latitude: geoTagEnabled
-            ? capturedLocation?.latitude
-            : null,
-        longitude: geoTagEnabled
-            ? capturedLocation?.longitude
-            : null,
-        reminderAt: reminderTime,
-        photoUrls: [
-          ...savedPhotoUrls,
-          ...uploadedPhotoUrls,
-        ],
+        latitude: geoTagEnabled ? capturedLocation?.latitude : null,
+        longitude: geoTagEnabled ? capturedLocation?.longitude : null,
+        reminderAt: widget.existing?.reminderAt,
+        photoUrls: [...savedPhotoUrls, ...localPhotoPaths],
       );
 
       await DiaryRepository.instance.save(entry);
-
-      if (reminderTime != null &&
-          reminderTime!.isAfter(DateTime.now())) {
-        await NotificationService.instance.schedule(
-          id: entry.id.hashCode,
-          when: reminderTime!,
-          body: entry.description,
-        );
-      }
-
-      if (mounted) {
-        Navigator.pop(context);
-      }
+      if (mounted) Navigator.pop(context);
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Could not save entry: $error'),
-          ),
+          SnackBar(content: Text('Could not save entry: $error')),
         );
       }
     } finally {
-      if (mounted) {
-        setState(() => saving = false);
-      }
+      if (mounted) setState(() => saving = false);
     }
   }
 
@@ -303,186 +173,169 @@ class _EditorPageState extends State<EditorPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text(
-          widget.existing == null
-              ? 'Today’s Diary'
-              : 'Edit Diary Entry',
-        ),
+        title: Text(widget.existing == null ? 'Today’s Diary' : 'Edit Diary Entry'),
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: InfoTile(
-                  icon: Icons.calendar_month,
-                  title: 'Date',
-                  value: DateFormat.yMMMd().format(selectedDate),
-                  onTap: selectDate,
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: InfoTile(
+                    icon: Icons.calendar_month,
+                    title: 'Date',
+                    value: DateFormat.yMMMd().format(selectedDate),
+                    onTap: selectDate,
+                  ),
                 ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: InfoTile(
-                  icon: Icons.access_time,
-                  title: 'Time',
-                  value: selectedTime.format(context),
-                  onTap: selectEntryTime,
+                const SizedBox(width: 12),
+                Expanded(
+                  child: InfoTile(
+                    icon: Icons.access_time,
+                    title: 'Time',
+                    value: selectedTime.format(context),
+                    onTap: selectEntryTime,
+                  ),
                 ),
-              ),
-              IconButton(
-                onPressed: selectPhoto,
-                tooltip: 'Select photo',
-                icon: const Icon(
-                  Icons.add_photo_alternate_outlined,
-                ),
-              ),
-            ],
-          ),
-          Align(
-            alignment: Alignment.centerRight,
-            child: TextButton.icon(
-              onPressed: selectReminder,
-              icon: const Icon(Icons.alarm_add_outlined),
-              label: Text(
-                reminderTime == null
-                    ? 'Add reminder'
-                    : 'Reminder: ${DateFormat.jm().format(reminderTime!)}',
-              ),
+              ],
             ),
-          ),
-          const SizedBox(height: 12),
-          Card(
-            child: ListTile(
-              leading: const Icon(Icons.location_on_outlined),
-              title: geoTagEnabled
-                  ? Text(
-                      loadingLocation
-                          ? 'Capturing current location...'
-                          : capturedLocation?.label ??
-                              'Location unavailable',
-                    )
-                  : TextField(
-                      controller: manualLocationController,
-                      decoration: const InputDecoration(
-                        hintText: 'Enter location manually',
-                        border: InputBorder.none,
-                      ),
-                    ),
-              subtitle: geoTagEnabled && capturedLocation == null
-                  ? const Text(
-                      'Enable location or tap refresh.',
-                    )
-                  : null,
-              trailing: geoTagEnabled
-                  ? IconButton(
-                      onPressed:
-                          loadingLocation ? null : captureLocation,
-                      icon: const Icon(Icons.refresh),
-                    )
-                  : null,
-            ),
-          ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Geo-tag location'),
-            subtitle: Text(
-              geoTagEnabled
-                  ? 'ON — current location is automatic'
-                  : 'OFF — enter location manually',
-            ),
-            value: geoTagEnabled,
-            onChanged: (enabled) {
-              setState(() => geoTagEnabled = enabled);
-
-              if (enabled) {
-                captureLocation();
-              }
-            },
-          ),
-          const SizedBox(height: 16),
-          Text(
-            'Description',
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          const SizedBox(height: 8),
-          TextField(
-            controller: descriptionController,
-            minLines: 7,
-            maxLines: 12,
-            textCapitalization: TextCapitalization.sentences,
-            decoration: const InputDecoration(
-              border: OutlineInputBorder(),
-              hintText: 'Write about your day...',
-            ),
-          ),
-          const SizedBox(height: 10),
-          Align(
-            alignment: Alignment.centerRight,
-            child: FilledButton.tonalIcon(
-              onPressed: toggleVoiceTyping,
-              icon: Icon(
-                speechService.isListening
-                    ? Icons.stop_circle_outlined
-                    : Icons.mic_none,
-              ),
-              label: Text(
-                speechService.isListening
-                    ? 'Stop voice typing'
-                    : 'Voice type',
-              ),
-            ),
-          ),
-          const SizedBox(height: 16),
-          Text(
-            'Upload photo',
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          const SizedBox(height: 8),
-          OutlinedButton.icon(
-            onPressed: selectPhoto,
-            icon: const Icon(Icons.photo_library_outlined),
-            label: const Text('Select photo from gallery'),
-          ),
-          if (savedPhotoUrls.isNotEmpty || newPhotos.isNotEmpty)
-            SizedBox(
-              height: 112,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                children: [
-                  ...savedPhotoUrls.map(
-                    (url) => Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: Image.network(
-                        url,
-                        width: 112,
-                        fit: BoxFit.cover,
-                      ),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Expanded(
+                  child: Card(
+                    margin: EdgeInsets.zero,
+                    child: ListTile(
+                      dense: true,
+                      leading: const Icon(Icons.location_on_outlined, color: Colors.redAccent),
+                      title: geoTagEnabled
+                          ? Text(
+                              loadingLocation
+                                  ? 'Capturing location...'
+                                  : capturedLocation?.label ?? 'Location unavailable',
+                              style: const TextStyle(fontSize: 13),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            )
+                          : TextField(
+                              controller: manualLocationController,
+                              style: const TextStyle(fontSize: 13),
+                              decoration: const InputDecoration(
+                                hintText: 'Enter location',
+                                border: InputBorder.none,
+                                isDense: true,
+                              ),
+                            ),
+                      trailing: geoTagEnabled
+                          ? IconButton(
+                              iconSize: 20,
+                              onPressed: loadingLocation ? null : captureLocation,
+                              icon: const Icon(Icons.refresh),
+                            )
+                          : null,
                     ),
                   ),
-                  ...newPhotos.map(
-                    (photo) => Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: Image.file(
-                        File(photo.path),
-                        width: 112,
-                        fit: BoxFit.cover,
-                      ),
+                ),
+                const SizedBox(width: 10),
+                InkWell(
+                  onTap: capturePhotoFromCamera,
+                  borderRadius: BorderRadius.circular(12),
+                  child: Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: Theme.of(context).colorScheme.primaryContainer,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(
+                      Icons.camera_alt_outlined,
+                      color: Theme.of(context).colorScheme.onPrimaryContainer,
+                      size: 26,
                     ),
                   ),
-                ],
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            SwitchListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Geo-tag location', style: TextStyle(fontSize: 14)),
+              value: geoTagEnabled,
+              onChanged: (enabled) {
+                setState(() => geoTagEnabled = enabled);
+                if (enabled) captureLocation();
+              },
+            ),
+            const SizedBox(height: 12),
+            Text('Description', style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 8),
+            TextField(
+              controller: descriptionController,
+              minLines: 6,
+              maxLines: 10,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: const InputDecoration(
+                border: OutlineInputBorder(),
+                hintText: 'Write about your day...',
               ),
             ),
-          const SizedBox(height: 28),
-          FilledButton.icon(
-            onPressed: saving ? null : saveEntry,
-            icon: const Icon(Icons.save_outlined),
-            label: Text(
-              saving ? 'Saving...' : 'Save entry',
+            const SizedBox(height: 16),
+            Text('Upload photo', style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: selectPhotoFromGallery,
+              icon: const Icon(Icons.photo_library_outlined),
+              label: const Text('Select photo from gallery'),
             ),
-          ),
-        ],
+            const SizedBox(height: 12),
+            if (savedPhotoUrls.isNotEmpty || newPhotos.isNotEmpty)
+              SizedBox(
+                height: 100,
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  children: [
+                    ...savedPhotoUrls.map(
+                      (url) => Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: url.startsWith('http')
+                              ? Image.network(url, width: 100, height: 100, fit: BoxFit.cover)
+                              : Image.file(File(url), width: 100, height: 100, fit: BoxFit.cover),
+                        ),
+                      ),
+                    ),
+                    ...newPhotos.map(
+                      (photo) => Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: Image.file(File(photo.path), width: 100, height: 100, fit: BoxFit.cover),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            const SizedBox(height: 32),
+            Padding(
+              padding: const EdgeInsets.only(bottom: 24),
+              child: FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+                onPressed: saving ? null : saveEntry,
+                icon: const Icon(Icons.save_outlined),
+                label: Text(
+                  saving ? 'Saving...' : 'Save entry',
+                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -505,6 +358,7 @@ class InfoTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Card(
+      margin: EdgeInsets.zero,
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(12),
@@ -515,14 +369,8 @@ class InfoTile extends StatelessWidget {
             children: [
               Icon(icon),
               const SizedBox(height: 8),
-              Text(
-                title,
-                style: Theme.of(context).textTheme.labelMedium,
-              ),
-              Text(
-                value,
-                overflow: TextOverflow.ellipsis,
-              ),
+              Text(title, style: Theme.of(context).textTheme.labelMedium),
+              Text(value, overflow: TextOverflow.ellipsis),
             ],
           ),
         ),

@@ -1,7 +1,10 @@
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:google_sign_in/google_sign_in.dart';
+import 'package:googleapis/drive/v3.dart' as drive;
 import 'package:image_gallery_saver_plus/image_gallery_saver_plus.dart';
 import 'package:intl/intl.dart';
 
@@ -29,21 +32,39 @@ class EntryDetailsSheet extends StatelessWidget {
     String photoUrl,
   ) async {
     try {
-      final response = await Dio().get<List<int>>(
-        photoUrl,
-        options: Options(
-          responseType: ResponseType.bytes,
-        ),
-      );
+      Uint8List? bytes;
 
-      final bytes = response.data;
+      if (photoUrl.startsWith('http')) {
+        // ഗൂഗിൾ ലോഗിൻ ടോക്കൺ എടുക്കുന്നു
+        final googleSignIn = GoogleSignIn(
+          scopes: [drive.DriveApi.driveFileScope],
+        );
+        final account = googleSignIn.currentUser ?? await googleSignIn.signInSilently();
+        final headers = await account?.authHeaders ?? {};
+
+        final response = await Dio().get<List<int>>(
+          photoUrl,
+          options: Options(
+            responseType: ResponseType.bytes,
+            headers: headers,
+          ),
+        );
+        if (response.data != null) {
+          bytes = Uint8List.fromList(response.data!);
+        }
+      } else {
+        final file = File(photoUrl);
+        if (await file.exists()) {
+          bytes = await file.readAsBytes();
+        }
+      }
 
       if (bytes == null) {
         throw Exception('No image data');
       }
 
       await ImageGallerySaverPlus.saveImage(
-        Uint8List.fromList(bytes),
+        bytes,
         quality: 100,
         name: 'my_diary_${DateTime.now().millisecondsSinceEpoch}',
       );
@@ -121,13 +142,11 @@ class EntryDetailsSheet extends StatelessWidget {
                   ),
                   const SizedBox(height: 8),
                   SizedBox(
-                    height: 218,
+                    height: 220,
                     child: ListView.separated(
                       scrollDirection: Axis.horizontal,
                       itemCount: entry.photoUrls.length,
-                      separatorBuilder: (_, __) {
-                        return const SizedBox(width: 10);
-                      },
+                      separatorBuilder: (_, __) => const SizedBox(width: 10),
                       itemBuilder: (_, index) {
                         final photoUrl = entry.photoUrls[index];
 
@@ -138,25 +157,14 @@ class EntryDetailsSheet extends StatelessWidget {
                               Expanded(
                                 child: ClipRRect(
                                   borderRadius: BorderRadius.circular(12),
-                                  child: Image.network(
-                                    photoUrl,
-                                    width: 240,
-                                    fit: BoxFit.cover,
-                                    errorBuilder: (_, __, ___) {
-                                      return const Center(
-                                        child: Icon(Icons.broken_image),
-                                      );
-                                    },
-                                  ),
+                                  child: DriveImagePreview(photoUrl: photoUrl),
                                 ),
                               ),
                               TextButton.icon(
                                 onPressed: () {
                                   downloadPhoto(context, photoUrl);
                                 },
-                                icon: const Icon(
-                                  Icons.download_outlined,
-                                ),
+                                icon: const Icon(Icons.download_outlined),
                                 label: const Text('Download photo'),
                               ),
                             ],
@@ -190,12 +198,103 @@ class EntryDetailsSheet extends StatelessWidget {
                     ],
                   ),
                 ),
-                if (entry != entries.last)
-                  const Divider(height: 34),
+                if (entry != entries.last) const Divider(height: 34),
               ],
             ],
           );
         },
+      ),
+    );
+  }
+}
+
+/// ഡ്രൈവിൽ നിന്നുള്ളതും ഫോണിൽ നിന്നുള്ളതുമായ ചിത്രങ്ങൾ പ്രിവ്യൂ ചെയ്യാനുള്ള വിജറ്റ്
+class DriveImagePreview extends StatefulWidget {
+  final String photoUrl;
+
+  const DriveImagePreview({super.key, required this.photoUrl});
+
+  @override
+  State<DriveImagePreview> createState() => _DriveImagePreviewState();
+}
+
+class _DriveImagePreviewState extends State<DriveImagePreview> {
+  Uint8List? _bytes;
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadImage();
+  }
+
+  Future<void> _loadImage() async {
+    try {
+      if (!widget.photoUrl.startsWith('http')) {
+        final file = File(widget.photoUrl);
+        if (await file.exists()) {
+          final data = await file.readAsBytes();
+          if (mounted) {
+            setState(() {
+              _bytes = data;
+              _loading = false;
+            });
+          }
+          return;
+        }
+      } else {
+        final googleSignIn = GoogleSignIn(
+          scopes: [drive.DriveApi.driveFileScope],
+        );
+        final account = googleSignIn.currentUser ?? await googleSignIn.signInSilently();
+        final headers = await account?.authHeaders ?? {};
+
+        final response = await Dio().get<List<int>>(
+          widget.photoUrl,
+          options: Options(
+            responseType: ResponseType.bytes,
+            headers: headers,
+          ),
+        );
+
+        if (response.data != null && mounted) {
+          setState(() {
+            _bytes = Uint8List.fromList(response.data!);
+            _loading = false;
+          });
+          return;
+        }
+      }
+    } catch (_) {}
+
+    if (mounted) {
+      setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_loading) {
+      return Container(
+        color: Colors.grey.shade200,
+        child: const Center(
+          child: CircularProgressIndicator(strokeWidth: 2),
+        ),
+      );
+    }
+
+    if (_bytes != null) {
+      return Image.memory(
+        _bytes!,
+        width: 240,
+        fit: BoxFit.cover,
+      );
+    }
+
+    return Container(
+      color: Colors.grey.shade200,
+      child: const Center(
+        child: Icon(Icons.broken_image, color: Colors.grey, size: 40),
       ),
     );
   }
@@ -223,9 +322,7 @@ class DetailRow extends StatelessWidget {
           const SizedBox(width: 10),
           Text(
             '$label: ',
-            style: const TextStyle(
-              fontWeight: FontWeight.w600,
-            ),
+            style: const TextStyle(fontWeight: FontWeight.w600),
           ),
           Expanded(
             child: Text(value),
